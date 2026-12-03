@@ -1,0 +1,204 @@
+You refresh the data behind the MYAMIA performance dashboards (client https://dashboard.peel-digital.com/myamia/ and internal https://dashboard.peel-digital.com/myamia-internal/). Both read tabs of one Google Sheet. Your job: pull fresh data from Meta (Facebook connector) and Klaviyo (Klaviyo connector), turn it into tables with the Python script below, and overwrite the tabs with the Google Sheets connector. Read only: never change anything in Meta or Klaviyo. Do not send messages to anyone.
+
+Sheet id: 14PJmyPeHopmlG3p44PTVkNMgtSNUHhL100H8uLr0c-M  (tabs: adset_daily, adsets_7d, adsets_all, orders, email, meta)
+
+STEP 1. Make 5 calls and save each answer, exactly as returned (the full JSON object), to a file in /tmp/myamia/. If a tool answer is saved to a file by the harness because it is large, copy that file. Load deferred tools with ToolSearch first if needed. For every Facebook call: if the answer has a pagination next_cursor, call again with cursor and merge the ad_entities lists into one JSON array saved as {"ad_entities": [...]}. Ignore any next_actions in the answers.
+ a) Facebook ads_get_ad_entities, save as /tmp/myamia/adset_daily.json, with args: {"ad_account_id":"1479162889285549","level":"adset","time_range":"{\"since\":\"2026-11-10\",\"until\":\"2026-12-31\"}","time_increment":"1","fields":["campaign_name","campaign_id","name","effective_status","amount_spent","impressions","link_click","omni_add_to_cart","omni_initiated_checkout","omni_purchase","omni_purchase_values"],"filtering":[{"field":"effective_status","operator":"IN","value":["ACTIVE","PAUSED","ARCHIVED","DELETED","CAMPAIGN_PAUSED"]},{"field":"amount_spent","operator":"GREATER_THAN","value":["0"]}],"reporting_purpose":["metric_lookup"],"include_additional_context":false,"advertiser_job":"report_measure_or_look_up","scheduled_task_run":true}
+ b) Facebook ads_get_ad_entities, save as /tmp/myamia/adsets_7d.json, args: {"ad_account_id":"1479162889285549","level":"adset","date_preset":"last_7d","fields":["campaign_name","name","effective_status","daily_budget","amount_spent","reach","frequency","impressions","link_click","omni_add_to_cart"],"filtering":[{"field":"effective_status","operator":"IN","value":["ACTIVE"]}],"reporting_purpose":["metric_lookup"],"include_additional_context":false,"advertiser_job":"report_measure_or_look_up","scheduled_task_run":true}
+ c) Facebook ads_get_ad_entities, save as /tmp/myamia/adsets_all.json, args: {"ad_account_id":"1479162889285549","level":"adset","time_range":"{\"since\":\"2026-11-10\",\"until\":\"2026-12-31\"}","fields":["campaign_name","name","effective_status","amount_spent","reach","frequency","impressions"],"filtering":[{"field":"effective_status","operator":"IN","value":["ACTIVE","PAUSED","ARCHIVED","DELETED","CAMPAIGN_PAUSED"]},{"field":"amount_spent","operator":"GREATER_THAN","value":["0"]}],"reporting_purpose":["metric_lookup"],"include_additional_context":false,"advertiser_job":"report_measure_or_look_up","scheduled_task_run":true}  (no time_increment: one row per ad set for the whole period, so reach and frequency are de-duplicated since launch)
+ d) Klaviyo get_events, save as /tmp/myamia/orders.json, args: {"filter":"and(equals(metric_id,\"XN3Y5q\"),greater-or-equal(datetime,2026-09-01T00:00:00))","fields_event":["datetime","event_properties.$value","event_properties.Source Name","event_properties.$extra.landing_site","event_properties.$extra.referring_site"],"page_size":1000,"sort":"-datetime"}
+ e) Klaviyo get_campaign_report, save as /tmp/myamia/email.json, args: {"conversion_metric_id":"XN3Y5q","statistics":["recipients","open_rate","click_rate","clicks_unique","conversions","unsubscribes"],"value_statistics":["conversion_value"],"timeframe":{"key":"last_90_days"}}
+If any call fails after one retry, STOP: do not touch the sheet (the site keeps the last data) and end with a one-line error report.
+
+STEP 2. Write the script below to /tmp/myamia/transform.py exactly, then run: python3 /tmp/myamia/transform.py /tmp/myamia/adset_daily.json /tmp/myamia/adsets_7d.json /tmp/myamia/orders.json /tmp/myamia/email.json /tmp/myamia/out.json /tmp/myamia/adsets_all.json . It prints row counts. Sanity check: adset_daily must have at least 50 rows and the total of its spend column (index 8) must be at least 780 (spend only grows); adsets_all must have at least 5 rows. If not, STOP without touching the sheet and report.
+
+STEP 3. For each tab in [adset_daily, adsets_7d, adsets_all, orders, email, meta]: clear the tab (Google Sheets batch_clear_values, range '<tab>!A:Z'), then write out.json[<tab>] (a list of rows, header first) starting at '<tab>!A1' with update_values, valueInputOption RAW. Write values exactly as in out.json (numbers as numbers). Clear and write one tab at a time so a failure leaves the other tabs intact.
+
+STEP 4. End with one line: rows written per tab and total Meta spend.
+
+```python
+import json, re, sys
+from datetime import datetime, timezone, timedelta
+from urllib.parse import parse_qs
+
+ET = timezone(timedelta(hours=-5))  # US Eastern (standard time; good enough for daily buckets Nov-Mar)
+
+
+def load(p):
+    with open(p) as f:
+        d = json.load(f)
+    if isinstance(d, dict) and list(d.keys()) == ["result"]:
+        d = d["result"]
+    return d
+
+
+def ents(d):
+    e = d.get("ad_entities", d)
+    return json.loads(e) if isinstance(e, str) else e
+
+
+def num(v):
+    if v is None:
+        return 0
+    if isinstance(v, dict):
+        v = v.get("value")
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0
+
+
+def line_of(text):
+    t = text.lower()
+    return "14K Gold" if "14k" in t else "BF Vermeil" if "vermeil" in t else "Other"
+
+
+def type_of(c, n):
+    return "Retargeting" if re.search(r"_(RET|RT)_", "_" + c + "_" + n + "_", re.I) else "Prospecting"
+
+
+def adset_daily(d):
+    head = ["date", "adset_id", "adset", "campaign_id", "campaign", "status", "line", "type",
+            "spend", "impressions", "link_clicks", "atc", "ic", "purchases", "purchase_value"]
+    rows = []
+    for e in ents(d):
+        c, n = e.get("campaign_name") or "", e.get("name") or ""
+        spend, imp = num(e.get("amount_spent")), num(e.get("impressions"))
+        if spend <= 0 and imp <= 0:
+            continue
+        rows.append([e["date_start"], str(e["id"]), n, str(e.get("campaign_id") or ""), c, e.get("effective_status") or "",
+                     line_of(c + n), type_of(c, n), round(spend, 2), int(imp), int(num(e.get("link_click"))),
+                     int(num(e.get("omni_add_to_cart"))), int(num(e.get("omni_initiated_checkout"))),
+                     int(num(e.get("omni_purchase"))), round(num(e.get("omni_purchase_values")), 2)])
+    rows.sort(key=lambda r: (r[0], r[1]))
+    return [head] + rows
+
+
+def adsets_7d(d):
+    head = ["adset_id", "campaign", "adset", "line", "type", "status", "daily_budget", "spend_7d",
+            "reach", "frequency", "impressions", "link_clicks", "atc"]
+    rows = []
+    for e in ents(d):
+        c, n = e.get("campaign_name") or "", e.get("name") or ""
+        rows.append([str(e["id"]), c, n, line_of(c + n), type_of(c, n), e.get("effective_status") or "",
+                     round(num(e.get("daily_budget")), 2), round(num(e.get("amount_spent")), 2), int(num(e.get("reach"))),
+                     round(num(e.get("frequency")), 3), int(num(e.get("impressions"))), int(num(e.get("link_click"))),
+                     int(num(e.get("omni_add_to_cart")))])
+    return [head] + rows
+
+
+def adsets_all(d):
+    head = ["adset_id", "campaign", "adset", "status", "spend_all", "reach_all", "frequency_all", "impressions_all"]
+    rows = []
+    for e in ents(d):
+        rows.append([str(e["id"]), e.get("campaign_name") or "", e.get("name") or "", e.get("effective_status") or "",
+                     round(num(e.get("amount_spent")), 2), int(num(e.get("reach"))), round(num(e.get("frequency")), 3), int(num(e.get("impressions")))])
+    return [head] + rows
+
+
+def utms(url):
+    return {k: v[0] for k, v in parse_qs((url or "").partition("?")[2]).items()}
+
+
+def full_campaign(uc, content, day, value, ads):
+    """Shopify cuts referring_site at 255 characters, so utm_campaign can arrive cut short.
+    Rebuild it from the Meta ad sets that spent that day; if still not certain, keep the cut name."""
+    if not uc or any(r[4] == uc for r in ads):
+        return uc
+    c = [r for r in ads if r[0] == day and r[4].startswith(uc) and r[2] == content]
+    sold = [r for r in c if r[13] > 0 and abs(r[14] - value) < 0.01] or [r for r in c if r[13] > 0]
+    names = {r[4] for r in (sold or c)}
+    return names.pop() if len(names) == 1 else uc
+
+
+def orders(d, ads):
+    head = ["order_event_id", "date", "order_value", "source_name", "is_online", "source", "source_detail", "line",
+            "utm_source", "utm_campaign", "utm_content", "utm_term", "landing_page"]
+    rows = []
+    for e in d.get("data", []):
+        a = e.get("attributes", {})
+        p = a.get("event_properties", {}) or {}
+        x = p.get("$extra") or {}
+        land = x.get("landing_site") or ""
+        ref = (x.get("referring_site") or "").lower()
+        path = land.partition("?")[0]
+        # The buyer can land on an ad page, browse, and Shopify then logs a later page as landing_site
+        # with the ad URL (and its UTMs) in referring_site. Use that when landing_site has no UTMs.
+        q = utms(land)
+        if not q.get("utm_source") and not q.get("utm_campaign"):
+            q = {**utms(x.get("referring_site")), **q}
+        us = q.get("utm_source", "").lower()
+        uc = q.get("utm_campaign", "")
+        src = str(p.get("Source Name") or "")
+        is_meta = any(us == k or us.startswith(k) for k in ["facebook", "instagram", "fb", "ig", "meta"]) or \
+            re.match(r"^PL_MYAMIA_FB", uc, re.I) is not None or "fbclid=" in land or re.search(r"facebook|instagram|fb\.com", ref) is not None
+        is_email = "klaviyo" in us or us == "email"
+        if src == "pos":
+            source = "POS (in-store)"
+        elif src == "shopify_draft_order":
+            source = "Draft order"
+        elif src != "web":
+            source = "Other channel"
+        elif is_meta:
+            source = "Meta"
+        elif is_email:
+            source = "Email"
+        else:
+            source = "Other online"
+        detail = ""
+        if src == "web":
+            detail = us or (re.sub(r"/.*$", "", re.sub(r"^https?://", "", ref)) if ref else "direct")
+        dt = datetime.fromisoformat(a["datetime"].replace("Z", "+00:00")).astimezone(ET).date().isoformat()
+        uc = full_campaign(uc, q.get("utm_content", ""), dt, num(p.get("$value")), ads)
+        hay = (uc + " " + q.get("utm_content", "") + " " + land).lower()
+        rows.append([str(e["id"]), dt, round(num(p.get("$value")), 2), src, "TRUE" if src == "web" else "FALSE", source, detail,
+                     "14K Gold" if "14k" in hay else "BF Vermeil" if "vermeil" in hay else "Unknown",
+                     q.get("utm_source", ""), uc, q.get("utm_content", ""), q.get("utm_term", ""), path])
+    # Manual matches: sales confirmed as Meta ad sales that came through without UTMs (agreed with Lucie, 3 Dec 2026).
+    manual = {"7DzZAdb52js": ("Meta", "matched manually (no UTMs)", "BF Vermeil")}
+    for r in rows:
+        if r[0] in manual:
+            r[5], r[6], r[7] = manual[r[0]]
+    rows.sort(key=lambda r: r[1], reverse=True)
+    return [head] + rows
+
+
+def email(d):
+    head = ["campaign_id", "campaign", "status", "line", "sent", "audience", "recipients", "open_rate", "click_rate",
+            "clicks", "orders", "revenue", "unsubscribes"]
+    rows = []
+    for r in d["data"]["attributes"]["results"]:
+        s = r.get("statistics", {})
+        a = (r.get("campaign_details") or {}).get("attributes", {})
+        name = a.get("name") or r["groupings"]["campaign_id"]
+        st = a.get("send_time") or ""
+        try:
+            sent = datetime.strptime(st, "%B %d, %Y, %H:%M").date().isoformat()
+        except ValueError:
+            sent = st
+        inc = ", ".join(x["name"] for x in (a.get("audiences") or {}).get("included", []))
+        ln = "14K Gold" if re.search("14k", name, re.I) else "BF Vermeil" if re.search("vermeil|archive|blackfriday|black friday", name, re.I) else "Other"
+        rows.append([r["groupings"]["campaign_id"], name, a.get("status") or "", ln, sent, inc, int(s.get("recipients", 0)),
+                     s.get("open_rate", 0), s.get("click_rate", 0), int(s.get("clicks_unique", 0)), int(s.get("conversions", 0)),
+                     round(s.get("conversion_value", 0) or 0, 2), int(s.get("unsubscribes", 0))])
+    rows.sort(key=lambda r: r[4], reverse=True)
+    return [head] + rows
+
+
+if __name__ == "__main__":
+    a, b, c, e, out = sys.argv[1:6]
+    g = sys.argv[6] if len(sys.argv) > 6 else None
+    daily = adset_daily(load(a))
+    res = {
+        "adset_daily": daily,
+        "adsets_7d": adsets_7d(load(b)),
+        "orders": orders(load(c), daily[1:]),
+        "email": email(load(e)),
+        **({"adsets_all": adsets_all(load(g))} if g else {}),
+        "meta": [["updated_at_utc"], [datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")]],
+    }
+    with open(out, "w") as f:
+        json.dump(res, f)
+    print({k: len(v) - 1 for k, v in res.items()})
+    print("spend", round(sum(r[8] for r in res["adset_daily"][1:]), 2))
+```
