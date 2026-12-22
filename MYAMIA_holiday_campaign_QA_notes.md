@@ -11,7 +11,7 @@ All three campaigns are scheduled, in each recipient's local time, and go to the
 
 ## 1 Jan: "New Years - 2027!" (11:02am, unchanged)
 - Fixed: "from $1400 in 14ct Gold" now reads "from $1,400 in 14k Gold", on desktop and mobile.
-- To fix: "aventurine green, garnet red or white topaz" should read "aventurine green, rhodolite garnet or white topaz", on desktop and mobile. This needs the Klaviyo editor in a browser.
+- Fixed: "aventurine green, garnet red or white topaz" now reads "aventurine green, rhodolite garnet or white topaz", on desktop and mobile.
 - No change, on purpose: the campaign name, which feeds the utm_campaign tracking value, and the preview text.
 
 ## 6 Jan: "Jan 6th - Garnet: January's Birthstone" (moved from 8:03pm to 10:03am)
