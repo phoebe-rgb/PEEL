@@ -3,10 +3,9 @@
 Ad account: **Myamia – 1479162889285549 (USD)** · Page 102985586161200 · IG 17841450835637307 · Pixel 1477776612986330
 Sources: Lucie's brief (#peel-myamia, 21 Dec) · sheet "MYAMIA ads from 25 Dec" (tab *Ad copy*)
 
-> **Status (22 Dec):** everything below is built as **unpublished drafts** in Ads Manager (nothing is live, no budget changed).
-> Ads Manager drafts are only visible to the person who created them. Before 25 Dec, Phoebe needs to either
-> (a) publish them with every new item toggled **OFF**, so whoever covers can switch them on, or
-> (b) leave them as drafts and let the person covering publish them from Phoebe's login.
+> **Status (22 Dec):** everything below is **published and PAUSED** (nothing delivers, no budget changed).
+> - The 2 new prospecting ads: ad status **Off**.
+> - Cart-abandoner campaign: **campaign Off**. Its 2 ad sets and 6 ads are set to On, so switching on the campaign alone starts the whole thing.
 
 ---
 
@@ -14,7 +13,7 @@ Sources: Lucie's brief (#peel-myamia, 21 Dec) · sheet "MYAMIA ads from 25 Dec" 
 
 Campaign `PL_MYAMIA_FB_PROS_NA_US_14KGold_Launch26_Purchase` → ad set `NA_US_14K_PROS_AdvPlus_Interests-LuxuryRetailers` (the live one; LAL1 not touched)
 
-| New ad (draft) | Ad ID | Source ad (keeps running) |
+| New ad | Ad ID | Source ad (keeps running) |
 |---|---|---|
 | `NA_OnModel_IMG-CAR_EN_All_2` | 120249918971570434 | `NA_OnModel_IMG-CAR_EN_14KGold_2` |
 | `NA_OnModel_VID-CAR_EN_All_2` | 120249918971560434 | `NA_OnModel_VID-CAR_EN_14KGold_2` |
@@ -29,7 +28,7 @@ Campaign `PL_MYAMIA_FB_PROS_NA_US_14KGold_Launch26_Purchase` → ad set `NA_US_1
 
 Campaign `PL_MYAMIA_FB_RET_NA_US_All_CartAbandon_Dec26` (ID 120249918971800434) · Sales · ad-set budgets (ABO)
 
-| Ad set (draft) | ID | Budget | Who | Products shown | Link |
+| Ad set | ID | Budget | Who | Products shown | Link |
 |---|---|---|---|---|---|
 | `NA_US_14K_RT_CartAbandon30d` | 120249918973110434 | $1/day | Added to cart / started checkout in the last 30d, did not buy | the exact 14K pieces they left (set "14K Gold", 21 products) | /collections/14k-gold |
 | `NA_US_Vermeil_RT_CartAbandon30d` | 120249918973240434 | $1/day | same | the exact Vermeil pieces they left (set "Gold Vermeil", 20 products) | /collections/the-vermeil-archive |
@@ -52,11 +51,11 @@ Meta Ads Manager → account **Myamia** (act 1479162889285549). Ideally in the m
 
 **1. Switch on the 2 new prospecting ads**
 - [ ] Campaign `PL_MYAMIA_FB_PROS_NA_US_14KGold_Launch26_Purchase` → ad set `NA_US_14K_PROS_AdvPlus_Interests-LuxuryRetailers`
-- [ ] Toggle ON (or publish, if still drafts): `NA_OnModel_IMG-CAR_EN_All_2` and `NA_OnModel_VID-CAR_EN_All_2`
+- [ ] Toggle ON: `NA_OnModel_IMG-CAR_EN_All_2` and `NA_OnModel_VID-CAR_EN_All_2`
 - [ ] Leave the `…14KGold_2` ads exactly as they are (they keep running).
 
 **2. Switch on the cart-abandoner campaign**
-- [ ] Toggle ON (or publish): campaign `PL_MYAMIA_FB_RET_NA_US_All_CartAbandon_Dec26`, both ad sets, all 6 ads.
+- [ ] Toggle ON campaign `PL_MYAMIA_FB_RET_NA_US_All_CartAbandon_Dec26`. Its 2 ad sets and 6 ads are already On, so check they show Active.
 
 **3. Set budgets to a $40/day total (hold until 29 Dec)**
 - [ ] `NA_US_14K_PROS_AdvPlus_Interests-LuxuryRetailers`: $10 → **$36**
