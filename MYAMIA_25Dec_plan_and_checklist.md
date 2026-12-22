@@ -45,20 +45,6 @@ Out-of-stock items (71 variants at 22 Dec) are skipped by Meta automatically.
 
 (The earlier 14K-only and Vermeil-only cart ad sets were deleted on 22 Dec. They never ran.)
 
----|---|---|---|---|---|
-| `NA_US_14K_RT_CartAbandon30d` | 120249918973110434 | $1/day | Added to cart / started checkout in the last 30d, did not buy | the exact 14K pieces they left (set "14K Gold", 21 products) | /collections/14k-gold |
-| `NA_US_Vermeil_RT_CartAbandon30d` | 120249918973240434 | $1/day | same | the exact Vermeil pieces they left (set "Gold Vermeil", 20 products) | /collections/the-vermeil-archive |
-
-Both: purchase optimisation, 7d click / 1d view, US, 18–65, excludes `PL - Purchased - Shopify - 14 days`, manual FB/IG placements, Advantage+ audience off (retargeting only).
-
-3 catalog (dynamic) ads per ad set, headline = product name automatically, copy from column H:
-
-| Ad | Description | 14K ad ID | Vermeil ad ID |
-|---|---|---|---|
-| `NA_SelfExpression_DPA_EN_<14KGold/Vermeil>_CartAbandon` | 10% off your first order | 120249918976360434 | 120249918976530434 |
-| `NA_Heirloom_DPA_EN_<…>_CartAbandon` | Free returns within 14 days | 120249918976370434 | 120249918976620434 |
-| `NA_Craft_DPA_EN_<…>_CartAbandon` | Handcrafted in NYC | 120249918976520434 | 120249918976870434 |
-
 ---
 
 ## (d) 25 Dec switch-on checklist (for whoever covers – Phoebe is off)
